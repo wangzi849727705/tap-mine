@@ -460,7 +460,7 @@
   document.getElementById('buy-super').addEventListener('click', function(){
     if (S.superMiner > 0) return;
     if (!tc || !tc.wallet){ flash('请先在「钱包」tab 连接 TON 钱包'); return; }
-    var RECEIVER = 'TODO_TON_ADDRESS'; // TODO: 替换为收款 TON 钱包地址
+    var RECEIVER = 'UQDsN3e9x07PxTY47e4Em_7aqIRvTyrUsV11ml1MLzF_xy8I'; // 收款 TON 钱包地址
     var tx = {
       validUntil: Math.floor(Date.now()/1000) + 600,
       messages: [{ address: RECEIVER, amount: '1000000000' }] // 1 TON = 1e9 nanoTON
