@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Tap Mine · 点金</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://unpkg.com/@tonconnect/ui@2.0.11/dist/tonconnect-ui.min.js"></script>
 <style>
   :root{
     --bg:#0d1117; --panel:#161b22; --panel2:#1f2733;
@@ -96,6 +97,15 @@
   .daily-btn:active{transform:scale(.95);}
   .daily-btn.done{background:#2a3441;color:var(--muted);}
 
+  /* 钱包 */
+  .wallet-box{text-align:center;padding:6px 0;}
+  .wallet-status{font-size:14px;font-weight:700;margin-bottom:4px;}
+  .wallet-status.on{color:var(--accent);}
+  .wallet-addr{font-size:12px;color:var(--muted);font-family:monospace;word-break:break-all;
+    margin:8px 0;padding:8px;background:var(--panel2);border-radius:8px;display:none;}
+  .wallet-addr.show{display:block;}
+  .wallet-hint{font-size:11px;color:var(--muted);line-height:1.6;margin-top:8px;}
+
   footer{text-align:center;font-size:11px;color:#3d4650;margin-top:auto;padding:10px 0;}
 </style>
 </head>
@@ -126,6 +136,7 @@
     <button class="active" data-tab="upgrade">升级</button>
     <button data-tab="invite">邀请</button>
     <button data-tab="rank">排行</button>
+    <button data-tab="wallet">钱包</button>
     <button data-tab="settings">设置</button>
   </div>
 
@@ -152,6 +163,15 @@
 
   <div id="rank" class="panel" style="display:none;">
     <div id="rankList"></div>
+  </div>
+
+  <div id="wallet" class="panel" style="display:none;">
+    <div class="wallet-box">
+      <div class="wallet-status" id="walletStatus">未连接</div>
+      <div class="wallet-addr" id="walletAddr"></div>
+      <button class="invite-btn" id="btn-wallet">连接 TON 钱包</button>
+      <div class="wallet-hint">连接 TON 钱包后，可用 TON 币购买游戏道具（内购即将上线）</div>
+    </div>
   </div>
 
   <div id="settings" class="panel" style="display:none;">
@@ -364,7 +384,7 @@
 
   // ---------- 标签页 ----------
   var tabs = document.querySelectorAll('.tabs button');
-  var PANELS = ['upgrade','invite','rank','settings'];
+  var PANELS = ['upgrade','invite','rank','wallet','settings'];
   tabs.forEach(function(b){
     b.addEventListener('click', function(){
       tabs.forEach(function(x){ x.classList.remove('active'); });
@@ -409,6 +429,33 @@
 
   // ---------- 每日签到 ----------
   document.getElementById('btn-daily').addEventListener('click', doDaily);
+
+  // ---------- TON 钱包连接 ----------
+  var tc = null;
+  try {
+    tc = new TON_CONNECT_UI.TonConnectUI({
+      manifestUrl: 'https://wangzi849727705.github.io/tap-mine/manifest.json'
+    });
+    tc.onStatusChange(function(){ renderWallet(); });
+  } catch(e){}
+  function renderWallet(){
+    var status = document.getElementById('walletStatus');
+    var addr = document.getElementById('walletAddr');
+    var btn = document.getElementById('btn-wallet');
+    var connected = !!(tc && tc.wallet);
+    status.textContent = connected ? '已连接' : '未连接';
+    status.classList.toggle('on', connected);
+    addr.textContent = connected ? tc.wallet.account.address : '';
+    addr.classList.toggle('show', connected);
+    btn.textContent = connected ? '断开钱包' : '连接 TON 钱包';
+  }
+  document.getElementById('btn-wallet').addEventListener('click', function(){
+    try {
+      if (tc && tc.wallet){ tc.disconnect(); }
+      else if (tc){ tc.connectWallet(); }
+    } catch(e){}
+  });
+  renderWallet();
 
   function flash(t){
     var f = document.createElement('div');
