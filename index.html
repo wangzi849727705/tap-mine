@@ -130,6 +130,14 @@
     <button class="daily-btn" id="btn-daily">签到领奖</button>
   </div>
 
+  <div class="daily">
+    <div class="info">
+      <div class="t">🎬 看广告领加成</div>
+      <div class="d" id="boostDesc">看广告临时 2x 收益 10 分钟</div>
+    </div>
+    <button class="daily-btn" id="btn-boost">看广告</button>
+  </div>
+
   <div class="mine-btn" id="mineBtn"><div class="glyph">⛏️</div></div>
 
   <div class="tabs">
@@ -220,7 +228,7 @@
   var KEY = 'tapmine_save_v1';
   var S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now(),
             invites:0, referrer:null, bestCoins:0, dailyStreak:0, lastSignDate:null,
-            superMiner:0 };
+            superMiner:0, boostUntil:0 };
   function load(){
     try{ var raw = localStorage.getItem(KEY); if(raw){ var o = JSON.parse(raw); Object.assign(S, o); } }catch(e){}
   }
@@ -255,8 +263,11 @@
   }
 
   // ---------- 邀请裂变 ----------
+  function getBoost(){
+    return Date.now() < S.boostUntil ? 2 : 1; // 广告加成 2x
+  }
   function getTapPower(){
-    return Math.floor(S.tap * (1 + S.invites * 0.05));
+    return Math.floor(S.tap * (1 + S.invites * 0.05) * getBoost());
   }
   function buildInviteLink(){
     var ref = userId;
@@ -309,6 +320,36 @@
     flash('🎁 签到成功！+'+fmt(reward)+' 金币（连续 '+S.dailyStreak+' 天）');
   }
 
+  // ---------- 激励视频广告（AdMob 接口预留） ----------
+  function renderBoost(){
+    var active = Date.now() < S.boostUntil;
+    var btn = document.getElementById('btn-boost');
+    var desc = document.getElementById('boostDesc');
+    if (active){
+      var left = Math.ceil((S.boostUntil - Date.now()) / 60000);
+      desc.innerHTML = '2x 收益进行中，剩余 <b>'+left+'</b> 分钟';
+      btn.textContent = '加成中';
+      btn.classList.add('done');
+    } else {
+      desc.textContent = '看广告临时 2x 收益 10 分钟';
+      btn.textContent = '看广告';
+      btn.classList.remove('done');
+    }
+  }
+  function showRewardedAd(){
+    // TODO: 接入 AdMob 激励视频 SDK（@capacitor-community/admob）
+    // 当前为本地模拟：视为看完广告
+    return new Promise(function(resolve){ setTimeout(resolve, 500); });
+  }
+  document.getElementById('btn-boost').addEventListener('click', function(){
+    if (Date.now() < S.boostUntil) return;
+    showRewardedAd().then(function(){
+      S.boostUntil = Date.now() + 10 * 60000;
+      sfxBuy(); save(); render();
+      flash('🎬 广告观看完成！2x 收益 10 分钟');
+    });
+  });
+
   // ---------- 排行榜（本地 top 5 + 自己） ----------
   function renderRank(){
     var list = document.getElementById('rankList');
@@ -359,11 +400,12 @@
     document.getElementById('d-super').textContent = S.superMiner > 0 ? '已拥有，永久每秒 +10' : '永久每秒 +10（TON 内购）';
     bs.textContent = S.superMiner > 0 ? '已拥有' : '1 TON';
     bs.classList.toggle('disabled', S.superMiner > 0);
-    // 邀请 + 排行 + 签到
+    // 邀请 + 排行 + 签到 + 广告
     if (S.coins > S.bestCoins) S.bestCoins = S.coins;
     renderInvite();
     renderRank();
     renderDaily();
+    renderBoost();
   }
 
   // ---------- 音效（Web Audio API 生成，无需音频文件） ----------
@@ -519,7 +561,7 @@
   offline();
   render();
   setInterval(function(){
-    if (S.auto > 0 || S.superMiner > 0){ S.coins += S.auto + S.superMiner * 10; render(); }
+    if (S.auto > 0 || S.superMiner > 0){ S.coins += (S.auto + S.superMiner * 10) * getBoost(); render(); }
     save();
   }, 1000);
   setInterval(save, 30000);
