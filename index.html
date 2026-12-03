@@ -304,6 +304,7 @@
     S.lastSignDate = today;
     var reward = 100 * S.dailyStreak;
     S.coins += reward;
+    sfxDaily();
     save(); render();
     flash('🎁 签到成功！+'+fmt(reward)+' 金币（连续 '+S.dailyStreak+' 天）');
   }
@@ -365,6 +366,27 @@
     renderDaily();
   }
 
+  // ---------- 音效（Web Audio API 生成，无需音频文件） ----------
+  var audioCtx = null;
+  function playTone(freq, duration, type){
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.value = freq;
+      gain.gain.value = 0.12;
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch(e){}
+  }
+  function sfxTap(){ playTone(750, 0.06, 'square'); }
+  function sfxBuy(){ playTone(1100, 0.12, 'sine'); playTone(1400, 0.1, 'sine'); }
+  function sfxDaily(){ playTone(600, 0.25, 'sine'); setTimeout(function(){ playTone(900, 0.25, 'sine'); }, 140); }
+
   // ---------- 点击 ----------
   var mineBtn = document.getElementById('mineBtn');
   function tap(e){
@@ -378,18 +400,19 @@
     p.style.top  = (e.clientY - mineBtn.getBoundingClientRect().top) + 'px';
     mineBtn.appendChild(p);
     setTimeout(function(){ p.remove(); }, 900);
-    // 震动反馈
+    // 震动反馈 + 音效
     try{ if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); }catch(err){}
+    sfxTap();
     render(); save();
   }
   mineBtn.addEventListener('pointerdown', tap);
 
   // ---------- 升级 ----------
   document.getElementById('buy-tap').addEventListener('click', function(){
-    if (S.coins >= S.tapCost){ S.coins -= S.tapCost; S.tap += 1; S.tapCost = Math.ceil(S.tapCost * 1.35); render(); save(); }
+    if (S.coins >= S.tapCost){ S.coins -= S.tapCost; S.tap += 1; S.tapCost = Math.ceil(S.tapCost * 1.35); sfxBuy(); render(); save(); }
   });
   document.getElementById('buy-auto').addEventListener('click', function(){
-    if (S.coins >= S.autoCost){ S.coins -= S.autoCost; S.auto += 1; S.autoCost = Math.ceil(S.autoCost * 1.45); render(); save(); }
+    if (S.coins >= S.autoCost){ S.coins -= S.autoCost; S.auto += 1; S.autoCost = Math.ceil(S.autoCost * 1.45); sfxBuy(); render(); save(); }
   });
   // TON 内购：超级矿机
   document.getElementById('buy-super').addEventListener('click', function(){
