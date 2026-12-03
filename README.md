@@ -29,6 +29,17 @@ Built for the TON ecosystem's GameFi + Telegram Mini Apps direction. Combines pr
 
 Static hosting on GitHub Pages. No build step required.
 
+## Available for Hire
+
+I build Telegram Mini Apps, tap-to-earn games, Telegram bots, and DApp frontends.
+
+- **Email**: 849727705@qq.com
+- **Payment**: USDT (TRC20)
+- **Delivery**: 3-5 days for a playable game
+- **Portfolio**: this repo (upgrades, referral, leaderboard, daily check-in, TON wallet, in-game purchases)
+
+Have a project? Reach out via email — I respond fast.
+
 ## Author
 
 CWK
