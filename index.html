@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tap Mine · 点金</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1f2733;
+    --gold:#f5c542; --gold2:#ffdf80;
+    --text:#e6edf3; --muted:#8b949e; --accent:#2ea44f;
+    --danger:#f85149; --blue:#58a6ff;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
+  html,body{height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+    overscroll-behavior:none;}
+  #app{max-width:520px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px;min-height:100%;}
+
+  header{display:flex;align-items:center;justify-content:space-between;}
+  .logo{font-weight:800;font-size:18px;}
+  .logo span{color:var(--gold);}
+  .user{font-size:12px;color:var(--muted);}
+
+  .balance{background:linear-gradient(135deg,#1b2431,#161b22);border:1px solid #2a3441;border-radius:16px;
+    padding:18px;text-align:center;}
+  .balance .label{font-size:12px;color:var(--muted);letter-spacing:2px;}
+  .balance .coins{font-size:40px;font-weight:900;color:var(--gold);line-height:1.1;margin:6px 0;
+    font-variant-numeric:tabular-nums;}
+  .balance .rate{font-size:12px;color:var(--muted);}
+  .balance .rate b{color:var(--gold2);}
+
+  .mine-btn{position:relative;width:220px;height:220px;margin:0 auto;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #ffdf80, #f5c542 45%, #b8860b 100%);
+    border:6px solid #3a2a05;box-shadow:0 8px 30px rgba(245,197,66,.35), inset 0 -8px 20px rgba(0,0,0,.25);
+    cursor:pointer;transition:transform .05s;}
+  .mine-btn:active{transform:scale(.94);}
+  .mine-btn .glyph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:64px;font-weight:900;color:#5c4300;text-shadow:0 2px 0 #fff2b0;}
+  .plus{position:absolute;font-weight:900;color:var(--gold2);font-size:22px;pointer-events:none;
+    animation:float 0.9s ease-out forwards;text-shadow:0 1px 3px #000;}
+  @keyframes float{from{opacity:1;transform:translateY(0);}to{opacity:0;transform:translateY(-80px);}}
+
+  .tabs{display:flex;gap:8px;}
+  .tabs button{flex:1;padding:10px;background:var(--panel);border:1px solid #2a3441;border-radius:10px;
+    color:var(--muted);font-size:13px;cursor:pointer;}
+  .tabs button.active{background:var(--panel2);color:var(--text);border-color:var(--accent);}
+
+  .panel{background:var(--panel);border:1px solid #2a3441;border-radius:14px;padding:14px;}
+  .up{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #242c37;}
+  .up:last-child{border-bottom:none;}
+  .up .info .name{font-size:14px;font-weight:700;}
+  .up .info .desc{font-size:12px;color:var(--muted);margin-top:3px;}
+  .up .buy{min-width:86px;padding:9px 12px;border:none;border-radius:10px;font-size:13px;font-weight:700;
+    background:var(--accent);color:#fff;cursor:pointer;}
+  .up .buy.disabled{background:#2a3441;color:var(--muted);}
+  .offline{background:rgba(46,164,79,.12);border:1px solid var(--accent);border-radius:14px;padding:14px;
+    text-align:center;font-size:14px;}
+  .offline b{color:var(--gold2);}
+
+  .settings{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding-top:4px;}
+  .settings button{padding:8px 12px;background:var(--panel);border:1px solid #2a3441;border-radius:8px;
+    color:var(--muted);font-size:12px;cursor:pointer;}
+  footer{text-align:center;font-size:11px;color:#3d4650;margin-top:auto;padding:10px 0;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">TAP<span>MINE</span> 点金</div>
+    <div class="user" id="user">—</div>
+  </header>
+
+  <div class="balance">
+    <div class="label">黄金余额</div>
+    <div class="coins" id="coins">0</div>
+    <div class="rate">每次点击 <b id="perTap">1</b> · 自动产出 <b id="perSec">0</b>/秒</div>
+  </div>
+
+  <div class="mine-btn" id="mineBtn"><div class="glyph">⛏️</div></div>
+
+  <div class="tabs">
+    <button class="active" data-tab="upgrade">升级</button>
+    <button data-tab="settings">设置</button>
+  </div>
+
+  <div id="upgrade" class="panel">
+    <div class="up">
+      <div class="info"><div class="name">强化镐子</div><div class="desc" id="d-tap">每次点击 +1</div></div>
+      <button class="buy" id="buy-tap">升级</button>
+    </div>
+    <div class="up">
+      <div class="info"><div class="name">自动矿机</div><div class="desc" id="d-auto">每秒 +1</div></div>
+      <button class="buy" id="buy-auto">升级</button>
+    </div>
+  </div>
+
+  <div id="settings" class="panel" style="display:none;">
+    <div class="settings">
+      <button id="btn-save">保存进度</button>
+      <button id="btn-load">读取存档</button>
+      <button id="btn-reset">重置</button>
+    </div>
+  </div>
+
+  <div class="offline" id="offline" style="display:none;"></div>
+
+  <footer>TAPMINE DEMO · 数据保存在本机 · 内购/广告接口预留</footer>
+</div>
+
+<script>
+(function(){
+  // ---------- Telegram WebApp 集成 ----------
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var userId = '游客';
+  try {
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      tg.setHeaderColor && tg.setHeaderColor('#0d1117');
+      tg.setBackgroundColor && tg.setBackgroundColor('#0d1117');
+      var u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (u) userId = u.username ? '@'+u.username : (u.first_name || '用户');
+      // 主题色跟随 TG
+      try {
+        var t = tg.themeParams;
+        if (t) {
+          document.documentElement.style.setProperty('--gold', t.button_color || '#f5c542');
+          document.documentElement.style.setProperty('--accent', t.button_color || '#2ea44f');
+        }
+      } catch(e){}
+    }
+  } catch(e){}
+  document.getElementById('user').textContent = userId;
+
+  // ---------- 游戏状态 ----------
+  var KEY = 'tapmine_save_v1';
+  var S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now() };
+  function load(){
+    try{ var raw = localStorage.getItem(KEY); if(raw){ var o = JSON.parse(raw); Object.assign(S, o); } }catch(e){}
+  }
+  function save(){
+    S.lastSeen = Date.now();
+    try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
+  }
+
+  // ---------- 离线收益 ----------
+  function offline(){
+    var now = Date.now();
+    var sec = Math.floor((now - S.lastSeen)/1000);
+    if (S.auto > 0 && sec >= 10){
+      var earn = Math.floor(S.auto * sec * 0.5); // 离线 50% 效率
+      if (earn > 0){
+        S.coins += earn;
+        var el = document.getElementById('offline');
+        el.style.display = 'block';
+        el.innerHTML = '⛏️ 离线挖矿 <b>'+sec+'</b> 秒，赚了 <b>'+fmt(earn)+'</b> 黄金！';
+      }
+    }
+    S.lastSeen = now;
+  }
+
+  // ---------- 格式化 ----------
+  var UNITS = ['','K','M','B','T','Qa','Qi'];
+  function fmt(n){
+    if (n < 1000) return Math.floor(n).toString();
+    var i = 0;
+    while (n >= 1000 && i < UNITS.length-1){ n /= 1000; i++; }
+    return (n>=100 ? n.toFixed(0) : n.toFixed(1)) + UNITS[i];
+  }
+
+  // ---------- 渲染 ----------
+  function render(){
+    document.getElementById('coins').textContent = fmt(S.coins);
+    document.getElementById('perTap').textContent = fmt(S.tap);
+    document.getElementById('perSec').textContent = fmt(S.auto);
+    document.getElementById('d-tap').textContent = '每次点击 +1 · 花费 '+fmt(S.tapCost);
+    document.getElementById('d-auto').textContent = '每秒 +1 · 花费 '+fmt(S.autoCost);
+    var bt = document.getElementById('buy-tap');
+    var ba = document.getElementById('buy-auto');
+    bt.textContent = fmt(S.tapCost);
+    ba.textContent = fmt(S.autoCost);
+    bt.classList.toggle('disabled', S.coins < S.tapCost);
+    ba.classList.toggle('disabled', S.coins < S.autoCost);
+  }
+
+  // ---------- 点击 ----------
+  var mineBtn = document.getElementById('mineBtn');
+  function tap(e){
+    S.coins += S.tap;
+    // 飘字
+    var p = document.createElement('div');
+    p.className = 'plus';
+    p.textContent = '+'+fmt(S.tap);
+    p.style.left = (e.clientX - mineBtn.getBoundingClientRect().left - 10) + 'px';
+    p.style.top  = (e.clientY - mineBtn.getBoundingClientRect().top) + 'px';
+    mineBtn.appendChild(p);
+    setTimeout(function(){ p.remove(); }, 900);
+    // 震动反馈
+    try{ if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); }catch(err){}
+    render(); save();
+  }
+  mineBtn.addEventListener('pointerdown', tap);
+
+  // ---------- 升级 ----------
+  document.getElementById('buy-tap').addEventListener('click', function(){
+    if (S.coins >= S.tapCost){ S.coins -= S.tapCost; S.tap += 1; S.tapCost = Math.ceil(S.tapCost * 1.35); render(); save(); }
+  });
+  document.getElementById('buy-auto').addEventListener('click', function(){
+    if (S.coins >= S.autoCost){ S.coins -= S.autoCost; S.auto += 1; S.autoCost = Math.ceil(S.autoCost * 1.45); render(); save(); }
+  });
+
+  // ---------- 标签页 ----------
+  var tabs = document.querySelectorAll('.tabs button');
+  tabs.forEach(function(b){
+    b.addEventListener('click', function(){
+      tabs.forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+      document.getElementById('upgrade').style.display = b.dataset.tab==='upgrade' ? '' : 'none';
+      document.getElementById('settings').style.display = b.dataset.tab==='settings' ? '' : 'none';
+    });
+  });
+
+  // ---------- 设置 ----------
+  document.getElementById('btn-save').addEventListener('click', function(){ save(); flash('已保存'); });
+  document.getElementById('btn-load').addEventListener('click', function(){ load(); render(); flash('已读取'); });
+  document.getElementById('btn-reset').addEventListener('click', function(){
+    if (confirm('确定重置所有进度？')){ S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now() }; save(); render(); }
+  });
+  function flash(t){
+    var f = document.createElement('div');
+    f.className = 'offline'; f.style.display='block'; f.textContent = t;
+    document.getElementById('app').appendChild(f);
+    setTimeout(function(){ f.remove(); }, 1200);
+  }
+
+  // ---------- 主循环 ----------
+  load();
+  offline();
+  render();
+  setInterval(function(){
+    if (S.auto > 0){ S.coins += S.auto; render(); }
+    save();
+  }, 1000);
+  setInterval(save, 30000);
+})();
+</script>
+</body>
+</html>
