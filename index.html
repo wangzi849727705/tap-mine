@@ -149,6 +149,10 @@
       <div class="info"><div class="name">自动矿机</div><div class="desc" id="d-auto">每秒 +1</div></div>
       <button class="buy" id="buy-auto">升级</button>
     </div>
+    <div class="up">
+      <div class="info"><div class="name">⚡ 超级矿机</div><div class="desc" id="d-super">永久每秒 +10（TON 内购）</div></div>
+      <button class="buy" id="buy-super" style="background:var(--gold);color:#5c4300;">1 TON</button>
+    </div>
   </div>
 
   <div id="invite" class="panel" style="display:none;">
@@ -215,7 +219,8 @@
   // ---------- 游戏状态 ----------
   var KEY = 'tapmine_save_v1';
   var S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now(),
-            invites:0, referrer:null, bestCoins:0, dailyStreak:0, lastSignDate:null };
+            invites:0, referrer:null, bestCoins:0, dailyStreak:0, lastSignDate:null,
+            superMiner:0 };
   function load(){
     try{ var raw = localStorage.getItem(KEY); if(raw){ var o = JSON.parse(raw); Object.assign(S, o); } }catch(e){}
   }
@@ -339,7 +344,7 @@
   function render(){
     document.getElementById('coins').textContent = fmt(S.coins);
     document.getElementById('perTap').textContent = fmt(getTapPower());
-    document.getElementById('perSec').textContent = fmt(S.auto);
+    document.getElementById('perSec').textContent = fmt(S.auto + S.superMiner * 10);
     document.getElementById('d-tap').textContent = '每次点击 +1 · 花费 '+fmt(S.tapCost);
     document.getElementById('d-auto').textContent = '每秒 +1 · 花费 '+fmt(S.autoCost);
     var bt = document.getElementById('buy-tap');
@@ -348,6 +353,11 @@
     ba.textContent = fmt(S.autoCost);
     bt.classList.toggle('disabled', S.coins < S.tapCost);
     ba.classList.toggle('disabled', S.coins < S.autoCost);
+    // 超级矿机（TON 内购）
+    var bs = document.getElementById('buy-super');
+    document.getElementById('d-super').textContent = S.superMiner > 0 ? '已拥有，永久每秒 +10' : '永久每秒 +10（TON 内购）';
+    bs.textContent = S.superMiner > 0 ? '已拥有' : '1 TON';
+    bs.classList.toggle('disabled', S.superMiner > 0);
     // 邀请 + 排行 + 签到
     if (S.coins > S.bestCoins) S.bestCoins = S.coins;
     renderInvite();
@@ -380,6 +390,22 @@
   });
   document.getElementById('buy-auto').addEventListener('click', function(){
     if (S.coins >= S.autoCost){ S.coins -= S.autoCost; S.auto += 1; S.autoCost = Math.ceil(S.autoCost * 1.45); render(); save(); }
+  });
+  // TON 内购：超级矿机
+  document.getElementById('buy-super').addEventListener('click', function(){
+    if (S.superMiner > 0) return;
+    if (!tc || !tc.wallet){ flash('请先在「钱包」tab 连接 TON 钱包'); return; }
+    var RECEIVER = 'TODO_TON_ADDRESS'; // TODO: 替换为收款 TON 钱包地址
+    var tx = {
+      validUntil: Math.floor(Date.now()/1000) + 600,
+      messages: [{ address: RECEIVER, amount: '1000000000' }] // 1 TON = 1e9 nanoTON
+    };
+    try {
+      tc.sendTransaction(tx).then(function(){
+        S.superMiner = 1; save(); render();
+        flash('⚡ 超级矿机已激活！永久每秒 +10');
+      }).catch(function(){ flash('支付已取消'); });
+    } catch(e){ flash('支付失败，请稍后再试'); }
   });
 
   // ---------- 标签页 ----------
@@ -470,7 +496,7 @@
   offline();
   render();
   setInterval(function(){
-    if (S.auto > 0){ S.coins += S.auto; render(); }
+    if (S.auto > 0 || S.superMiner > 0){ S.coins += S.auto + S.superMiner * 10; render(); }
     save();
   }, 1000);
   setInterval(save, 30000);
