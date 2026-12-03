@@ -264,7 +264,6 @@
     var btn = document.getElementById('btn-daily');
     btn.textContent = canSign ? '签到领奖' : '已签到';
     btn.classList.toggle('done', !canSign);
-    document.getElementById('dailyStreak').textContent = S.dailyStreak;
     var next = 100 * (S.dailyStreak + 1);
     if (canSign){
       document.getElementById('dailyDesc').innerHTML = '今日签到可得 <b>+'+fmt(next)+'</b> 金币';
