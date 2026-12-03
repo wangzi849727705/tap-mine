@@ -62,6 +62,27 @@
   .settings{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding-top:4px;}
   .settings button{padding:8px 12px;background:var(--panel);border:1px solid #2a3441;border-radius:8px;
     color:var(--muted);font-size:12px;cursor:pointer;}
+
+  /* 邀请 + 排行 */
+  .invite-box{text-align:center;padding:6px 0;}
+  .invite-box .big{font-size:15px;font-weight:700;margin-bottom:6px;}
+  .invite-box .big b{color:var(--gold2);}
+  .invite-box .hint{font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:12px;}
+  .invite-btn{width:100%;padding:12px;border:none;border-radius:12px;font-size:14px;font-weight:700;
+    background:var(--gold);color:#5c4300;cursor:pointer;margin-bottom:8px;}
+  .invite-btn:active{transform:scale(.97);}
+  .invite-link{display:block;width:100%;padding:10px;background:var(--panel2);border:1px solid #2a3441;
+    border-radius:10px;color:var(--muted);font-size:11px;text-align:center;word-break:break-all;
+    font-family:monospace;resize:none;}
+  .rank-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #242c37;}
+  .rank-item:last-child{border-bottom:none;}
+  .rank-item .no{width:26px;height:26px;border-radius:50%;background:var(--panel2);display:flex;
+    align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--muted);flex-shrink:0;}
+  .rank-item.top .no{background:var(--gold);color:#5c4300;}
+  .rank-item .nm{flex:1;font-size:13px;font-weight:600;}
+  .rank-item .sc{font-size:13px;color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums;}
+  .rank-item.me{background:rgba(46,164,79,.1);border-radius:8px;padding-left:8px;padding-right:8px;margin:0 -8px;}
+  .rank-empty{text-align:center;color:var(--muted);font-size:12px;padding:16px 0;}
   footer{text-align:center;font-size:11px;color:#3d4650;margin-top:auto;padding:10px 0;}
 </style>
 </head>
@@ -82,6 +103,8 @@
 
   <div class="tabs">
     <button class="active" data-tab="upgrade">升级</button>
+    <button data-tab="invite">邀请</button>
+    <button data-tab="rank">排行</button>
     <button data-tab="settings">设置</button>
   </div>
 
@@ -94,6 +117,20 @@
       <div class="info"><div class="name">自动矿机</div><div class="desc" id="d-auto">每秒 +1</div></div>
       <button class="buy" id="buy-auto">升级</button>
     </div>
+  </div>
+
+  <div id="invite" class="panel" style="display:none;">
+    <div class="invite-box">
+      <div class="big">已邀请 <b id="inviteCount">0</b> 位矿友</div>
+      <div class="hint">每邀请 1 位好友，你的点击收益永久 +5%（当前加成 <b id="inviteBonus" style="color:var(--gold2)">+0%</b>）</div>
+      <button class="invite-btn" id="btn-invite">📤 邀请好友一起挖矿</button>
+      <textarea class="invite-link" id="inviteLink" readonly></textarea>
+      <div class="hint" style="margin-top:8px;">好友通过你的链接进入，你立刻获得加成</div>
+    </div>
+  </div>
+
+  <div id="rank" class="panel" style="display:none;">
+    <div id="rankList"></div>
   </div>
 
   <div id="settings" class="panel" style="display:none;">
@@ -136,7 +173,8 @@
 
   // ---------- 游戏状态 ----------
   var KEY = 'tapmine_save_v1';
-  var S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now() };
+  var S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now(),
+            invites:0, referrer:null, bestCoins:0 };
   function load(){
     try{ var raw = localStorage.getItem(KEY); if(raw){ var o = JSON.parse(raw); Object.assign(S, o); } }catch(e){}
   }
@@ -170,10 +208,70 @@
     return (n>=100 ? n.toFixed(0) : n.toFixed(1)) + UNITS[i];
   }
 
+  // ---------- 邀请裂变 ----------
+  function getTapPower(){
+    return Math.floor(S.tap * (1 + S.invites * 0.05));
+  }
+  function buildInviteLink(){
+    var ref = userId;
+    var bot = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? 'TapMineBot' : 'TapMineBot';
+    return 'https://t.me/' + bot + '?startapp=ref_' + encodeURIComponent(ref);
+  }
+  function readReferrer(){
+    try {
+      if (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param){
+        var p = tg.initDataUnsafe.start_param;
+        var m = /^ref_(.+)$/.exec(p);
+        if (m && m[1] && m[1] !== userId && !S.referrer){
+          S.referrer = m[1];
+          S.invites += 0; // 被邀请者不加自己的邀请数，但记录来源
+          save();
+        }
+      }
+    } catch(e){}
+  }
+  function renderInvite(){
+    document.getElementById('inviteCount').textContent = S.invites;
+    document.getElementById('inviteBonus').textContent = '+' + Math.round(S.invites * 5) + '%';
+    document.getElementById('inviteLink').value = buildInviteLink();
+  }
+
+  // ---------- 排行榜（本地 top 5 + 自己） ----------
+  function renderRank(){
+    var list = document.getElementById('rankList');
+    // 机器人对手（demo 数据，随时间变化）
+    var bots = [
+      { nm:'⛏️ 矿工阿强', sc: 1280000 },
+      { nm:'💎 黄金矿主', sc: 964000 },
+      { nm:'🚀 Notcoin 老玩家', sc: 715000 },
+      { nm:'⚒️ 挖矿老张', sc: 402000 }
+    ];
+    var rows = bots.map(function(b){ return { nm:b.nm, sc:b.sc, me:false }; });
+    // 自己的成绩
+    if (S.bestCoins > 0){
+      rows.push({ nm: userId === '游客' ? '我' : userId, sc: S.bestCoins, me:true });
+    }
+    rows.sort(function(a,b){ return b.sc - a.sc; });
+    var html = '';
+    if (rows.length === 0){
+      html = '<div class="rank-empty">还没有成绩，快去挖矿吧！</div>';
+    } else {
+      rows.slice(0, 10).forEach(function(r, i){
+        var top = i === 0;
+        html += '<div class="rank-item' + (top ? ' top' : '') + (r.me ? ' me' : '') + '">' +
+          '<div class="no">' + (i + 1) + '</div>' +
+          '<div class="nm">' + r.nm + (r.me ? '（我）' : '') + '</div>' +
+          '<div class="sc">' + fmt(r.sc) + '</div>' +
+        '</div>';
+      });
+    }
+    list.innerHTML = html;
+  }
+
   // ---------- 渲染 ----------
   function render(){
     document.getElementById('coins').textContent = fmt(S.coins);
-    document.getElementById('perTap').textContent = fmt(S.tap);
+    document.getElementById('perTap').textContent = fmt(getTapPower());
     document.getElementById('perSec').textContent = fmt(S.auto);
     document.getElementById('d-tap').textContent = '每次点击 +1 · 花费 '+fmt(S.tapCost);
     document.getElementById('d-auto').textContent = '每秒 +1 · 花费 '+fmt(S.autoCost);
@@ -183,16 +281,21 @@
     ba.textContent = fmt(S.autoCost);
     bt.classList.toggle('disabled', S.coins < S.tapCost);
     ba.classList.toggle('disabled', S.coins < S.autoCost);
+    // 邀请 + 排行
+    if (S.coins > S.bestCoins) S.bestCoins = S.coins;
+    renderInvite();
+    renderRank();
   }
 
   // ---------- 点击 ----------
   var mineBtn = document.getElementById('mineBtn');
   function tap(e){
-    S.coins += S.tap;
+    var gain = getTapPower();
+    S.coins += gain;
     // 飘字
     var p = document.createElement('div');
     p.className = 'plus';
-    p.textContent = '+'+fmt(S.tap);
+    p.textContent = '+'+fmt(gain);
     p.style.left = (e.clientX - mineBtn.getBoundingClientRect().left - 10) + 'px';
     p.style.top  = (e.clientY - mineBtn.getBoundingClientRect().top) + 'px';
     mineBtn.appendChild(p);
@@ -213,12 +316,14 @@
 
   // ---------- 标签页 ----------
   var tabs = document.querySelectorAll('.tabs button');
+  var PANELS = ['upgrade','invite','rank','settings'];
   tabs.forEach(function(b){
     b.addEventListener('click', function(){
       tabs.forEach(function(x){ x.classList.remove('active'); });
       b.classList.add('active');
-      document.getElementById('upgrade').style.display = b.dataset.tab==='upgrade' ? '' : 'none';
-      document.getElementById('settings').style.display = b.dataset.tab==='settings' ? '' : 'none';
+      PANELS.forEach(function(p){
+        document.getElementById(p).style.display = b.dataset.tab===p ? '' : 'none';
+      });
     });
   });
 
@@ -226,7 +331,32 @@
   document.getElementById('btn-save').addEventListener('click', function(){ save(); flash('已保存'); });
   document.getElementById('btn-load').addEventListener('click', function(){ load(); render(); flash('已读取'); });
   document.getElementById('btn-reset').addEventListener('click', function(){
-    if (confirm('确定重置所有进度？')){ S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now() }; save(); render(); }
+    if (confirm('确定重置所有进度？')){ S = { coins:0, tap:1, tapCost:10, auto:0, autoCost:50, lastSeen:Date.now(), invites:0, referrer:null, bestCoins:0 }; save(); render(); }
+  });
+
+  // ---------- 邀请 ----------
+  document.getElementById('btn-invite').addEventListener('click', function(){
+    var link = buildInviteLink();
+    // 复制到剪贴板
+    var ta = document.getElementById('inviteLink');
+    ta.select();
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch(e){}
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(link).then(function(){ flash('邀请链接已复制，发给好友吧！'); });
+        copied = true;
+      }
+    } catch(e){}
+    if (!copied) flash('链接在下方，长按复制发给好友');
+    // TG 分享（真实环境）
+    try {
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+    } catch(e){}
+    // demo：模拟一位好友加入（便于演示加成效果）
+    S.invites += 1;
+    save(); render();
+    flash('🎉 演示：1 位好友通过你的链接加入了！点击收益 +5%');
   });
   function flash(t){
     var f = document.createElement('div');
@@ -237,6 +367,7 @@
 
   // ---------- 主循环 ----------
   load();
+  readReferrer();
   offline();
   render();
   setInterval(function(){
